@@ -1895,6 +1895,13 @@ test("Playback log: notes gaps while the recording loads, and stops the phone ma
   await page.evaluate(async () => { mushafAudio.dispatchEvent(new Event("waiting")); await new Promise(r => setTimeout(r, 800)); mushafAudio.dispatchEvent(new Event("playing")); });
   let log = await plogOf(page);
   assert.ok(log.some(l => /Gap of 0\.[789] s while the recording loaded at .*1:\d/.test(l)), log.join(" | "));
+  // waiting before the sound starts (pressing play, or resuming after a pause) is not a break
+  const gaps = () => plogOf(page).then(l => l.filter(x => /Gap of/.test(x)).length);
+  const before = await gaps();
+  await page.click("#playBtn"); await page.waitForTimeout(200);                  // pause
+  await page.evaluate(async () => { const p = mushafAudio.play(); mushafAudio.dispatchEvent(new Event("waiting")); await new Promise(r => setTimeout(r, 700)); await p; });
+  await page.waitForTimeout(300);
+  assert.equal(await gaps(), before, "resuming is not logged as a gap");
   // the person pauses: not logged as a stop by the phone
   await page.click("#playBtn"); await page.waitForTimeout(200);
   assert.ok(!(await plogOf(page)).some(l => /Stopped by the phone/.test(l)));

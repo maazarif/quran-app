@@ -665,7 +665,7 @@ function fallbackOrFail(){
   if(P.mode==="surah" && P.cur){ P.mode = "ayah"; P.surah = null; playAyahFile(P.cur); return; }
   P.playing=false; P.failed=true; updatePlayer();
 }
-function setSrc(url){ lastT = 0; P.endAt = null; P.audio.src = url; }
+function setSrc(url){ lastT = 0; P.endAt = null; flowing = false; P.audio.src = url; }
 function playAyahFile(k, auto){
   P.mode = "ayah"; P.cur = k; P.failed = false; setSrc(ayahUrl(k));
   if(!pageHas(S.page,k)) go(AYAH_PAGE[k],true); else markPlaying();
@@ -789,8 +789,11 @@ let userPause = 0;   // set when the person pauses (in the app or with lock-scre
 P.audio.addEventListener("pause", ()=>{ if(P.switching) return; if(P.playing){
   if(Date.now() - userPause > 1000 && !P.audio.ended) plog("Stopped by the phone"+(P.cur ? " at "+aname(P.cur) : "")+" (a call, another app, or a change of speaker)");
   P.playing=false; keepAwake(false); keepAlive(false); updatePlayer(); } });
-let stallAt = 0;
-P.audio.addEventListener("waiting", ()=>{ if(!P.switching && P.playing && !stallAt) stallAt = Date.now(); });
+// a gap is only a break if sound was already flowing: starting a recording, or resuming after a pause, is not one
+let stallAt = 0, flowing = false;
+P.audio.addEventListener("waiting", ()=>{ if(flowing && !P.switching && P.playing && !stallAt) stallAt = Date.now(); });
+P.audio.addEventListener("pause", ()=>{ flowing = false; stallAt = 0; });
+P.audio.addEventListener("playing", ()=>{ flowing = true; });
 P.audio.addEventListener("playing", ()=>{ if(stallAt){ const w = (Date.now()-stallAt)/1000; stallAt = 0; if(w >= 0.3) plog("Gap of "+w.toFixed(1)+" s while the recording loaded"+(P.cur ? " at "+aname(P.cur) : "")); } });
 // while the next surah loads: note in the log if it has to wait for the network
 for(const ev of ["waiting","stalled"]) P.audio.addEventListener(ev, ()=>{ if(P.switching && P.switchAt && !P.waitLogged){ P.waitLogged = true; plog("Loading the next recording…"); } });
