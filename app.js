@@ -779,7 +779,6 @@ P.audio.addEventListener("timeupdate", ()=>{
   let row = null;
   for(const r of P.rows){ if(r[1] <= ms + 40) row = r; else break; }
   if(row) setCur(key(P.surah,row[0]));
-  if(Date.now() - posAt > 1000) updatePosition();
   if(P.endAt && P.endAt - ms < 90000){ const n = nextItem(); if(n && P.timings) prefetch(P.timings.audio[n.split(":")[0]]); }
 });
 P.audio.addEventListener("ended", ()=>advance("the file ended"));   // only if looping isn't honoured
@@ -799,8 +798,10 @@ P.audio.addEventListener("playing", ()=>{ if(stallAt){ const w = (Date.now()-sta
 for(const ev of ["waiting","stalled"]) P.audio.addEventListener(ev, ()=>{ if(P.switching && P.switchAt && !P.waitLogged){ P.waitLogged = true; plog("Loading the next recording…"); } });
 P.audio.addEventListener("play", ()=>{ if(!P.playing){ P.playing=true; updatePlayer(); } });
 // iOS ignores lock-screen controls set before playback starts, so set them each time it does
-P.audio.addEventListener("playing", ()=>{ P.switching = false; setMediaControls(); refreshMediaSession(); });
-P.audio.addEventListener("loadedmetadata", refreshMediaSession);
+P.audio.addEventListener("playing", ()=>{ P.switching = false; setMediaControls(); refreshMediaSession(); });   // only what changed
+P.audio.addEventListener("loadedmetadata", ()=>refreshMediaSession(true));
+P.audio.addEventListener("seeked", ()=>{ if(P.cur) updatePosition(); });
+P.audio.addEventListener("ratechange", ()=>{ if(P.cur) updatePosition(); });
 function togglePlay(){
   if(P.playing){ userPause = Date.now(); clearTimeout(P.endTimer); P.audio.pause(); P.playing=false; keepAwake(false); keepAlive(false); updatePlayer(); return; }
   keepAlive(true);   // started by this tap, which a phone requires
@@ -855,9 +856,12 @@ function ayahSpan(){
   const d = P.audio.duration;
   return d > 0 && isFinite(d) ? { start:0, end:d } : null;
 }
-let posAt = 0;
+/* Now Playing (lock screen, Control Centre, CarPlay, a watch) is updated as little as possible: with CarPlay every
+   update is sent on to the car, and updating it every second and at every ayah made the recitation stutter
+   there. The position is set when the ayah changes, on seeks and on play/pause; the phone advances it itself. */
+let posKey = "";
 function updatePosition(){
-  posAt = Date.now();
+  posKey = P.cur || "";
   if(!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
   const sp = ayahSpan(); if(!sp) return;
   const dur = sp.end - sp.start, pos = Math.max(0, Math.min(dur, (P.seek!=null ? P.seek : P.audio.currentTime) - sp.start));
@@ -869,17 +873,20 @@ setMediaControls();
    iOS may switch to it when a new file loads, so the app's picture is set again whenever a recording loads
    or starts playing. */
 const ARTWORK = [512, 256].map(n => ({ src: new URL("icons/artwork-"+n+".png", location.href).href, sizes: n+"x"+n, type: "image/png" }));
-function refreshMediaSession(){ const rec = RECITERS.find(r=>r.id===S.reciter); if(P.cur && rec) updateMediaSession(rec); }
-function updateMediaSession(rec){
+function refreshMediaSession(force){ const rec = RECITERS.find(r=>r.id===S.reciter); if(P.cur && rec) updateMediaSession(rec, force); }
+let metaKey = "", lastState = "";
+function updateMediaSession(rec, force){
   if(!("mediaSession" in navigator) || !P.cur) return;
-  const [s,a] = P.cur.split(":").map(Number);
+  const s = +P.cur.split(":")[0], k = s+"|"+rec.id, st = P.playing ? "playing" : "paused";
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: INDEX[s-1].transliteration+" "+s+":"+a, artist: rec.name, album: "Mushaf Reader",
-      artwork: ARTWORK });
-    navigator.mediaSession.playbackState = P.playing ? "playing" : "paused";
+    // once per surah (and reciter); again when a new recording loads, which may carry its own cover picture
+    if(force || k !== metaKey){ metaKey = k;
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "Surah "+INDEX[s-1].transliteration, artist: rec.name, album: "Mushaf Reader", artwork: ARTWORK }); }
+    if(force || st !== lastState){ lastState = st; navigator.mediaSession.playbackState = st; }
   } catch(e){}
-  updatePosition();
+  if(force || P.cur !== posKey || st !== lastPosState){ lastPosState = st; updatePosition(); }
 }
+let lastPosState = "";
 // optional: keep the screen on while reciting (Aa › Recitation)
 async function keepAwake(on){
   try {

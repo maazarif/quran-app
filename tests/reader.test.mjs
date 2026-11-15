@@ -920,7 +920,8 @@ test("Recitation follows the ayat inside the recording without changing files", 
   assert.equal(after.src, before.src, "same recording throughout");
   assert.equal(after.paused, false);
   assert.match(await page.locator("#pTitle").textContent(), /1:2/);
-  assert.match(await page.evaluate(() => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title), /1:2/, "lock screen shows the ayah");
+  // the lock screen (and CarPlay) shows the surah; it is not rewritten at every ayah (that made CarPlay stutter)
+  assert.match(await page.evaluate(() => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title), /^Surah Al-Fatihah$|^Surah \S+$/);
 }));
 
 test("Play from here starts at that ayah's time in the recording", () => withPage(SURAH, async ({ page }) => {
@@ -1953,5 +1954,33 @@ test("Service worker leaves recitation audio alone, but still handles the app's 
     assert.equal(handled(u), true, "app file: " + u);
   assert.equal(handled("https://maazarif.github.io/quran-app/", { mode: "navigate" }), true, "opening the app");
 });
+
+/* ---------- Now Playing is updated rarely (every update goes on to CarPlay; frequent ones made it stutter) ---------- */
+test("Now Playing: new details only per surah, the position only per ayah (not every second)", () => withPage(SURAH, async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__np = { meta: 0, pos: [] };
+    const ms = navigator.mediaSession; if (!ms) return;
+    Object.defineProperty(ms, "metadata", { configurable: true, get() { return this.__m; }, set(v) { this.__m = v; __np.meta++; } });
+    ms.setPositionState = st => __np.pos.push({ t: Date.now(), d: st.duration });
+  });
+  await spyPage(page, PAGE_URL + "#p1");
+  await page.click("#playBtn");
+  await page.waitForFunction(() => __ev.includes("playing@001.mp3"));
+  await page.waitForTimeout(500);
+  const m0 = await page.evaluate(() => __np.meta), p0 = await page.evaluate(() => __np.pos.length);
+  // play through four ayat of the same surah, about 7 s of listening
+  for (const a of [2, 3, 4, 5]) { await moveTo(page, startOf(AFASY, 1, a) + 0.2); await page.waitForSelector('#page .playing[data-k="1:' + a + '"]'); await page.waitForTimeout(1700); }
+  const np = await page.evaluate(() => __np);
+  assert.equal(np.meta - m0, 0, "no new Now Playing details within the surah");
+  const posUpdates = np.pos.length - p0;
+  assert.ok(posUpdates >= 4 && posUpdates <= 10, "position set about once per ayah (and on seeks), not every second: " + posUpdates);
+  // the next surah: new details once (plus once when its recording loads)
+  await moveTo(page, lastEnd(AFASY, 1) - 1.5);
+  await page.waitForFunction(() => !mushafAudio.paused && /002\.mp3$/.test(mushafAudio.src));
+  await page.waitForTimeout(800);
+  const m2 = await page.evaluate(() => __np.meta);
+  assert.ok(m2 - np.meta >= 1 && m2 - np.meta <= 2, "details renewed for the new surah: " + (m2 - np.meta));
+  assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), "Surah " + (await page.evaluate(() => document.querySelector("#pTitle").textContent.split(" 2:")[0])));
+}));
 
 await run();
