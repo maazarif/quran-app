@@ -1,0 +1,14 @@
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-07 22:37:06.435 F  Mushaf[4466:471a] [com.apple.runtime-issues:UIKit App Config] `UIScene` lifecycle will soon be required. Failure to adopt will result in an assert in the future.
+2026-12-07 22:37:06.596 E  Mushaf[4466:471a] [com.apple.CFBundle:plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x600000217ec0> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2026-12-07 22:37:07.065 E  Mushaf[4466:4744] [com.apple.extensionkit:default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: F9AB2E7F-36BE-4F49-81CE-0B32CE64C960])
+2026-12-07 22:37:08.508 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-07 22:37:08.508 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-07 22:37:08.508 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-07 22:37:08.508 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-07 22:37:08.580 E  Mushaf[4466:47aa] [com.apple.WebKit:ResourceLoadStatistics] WebContent[4481] Unable to filter tracking query parameters (missing data)
+2026-12-07 22:37:11.715 E  Mushaf[4466:47aa] [com.apple.WebKit:ResourceLoadStatistics] WebContent[4481] Unable to hide query parameters from script (missing data)
+2026-12-07 22:37:11.721 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-07 22:37:12.523 E  Mushaf[4466:471a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+2026-12-07 22:37:12.567 E  Mushaf[4466:47aa] [com.apple.WebKit:ResourceLoadStatistics] WebContent[4481] Unable to hide query parameters from script (missing data)
