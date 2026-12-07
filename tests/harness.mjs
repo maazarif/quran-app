@@ -68,7 +68,7 @@ export async function launch(opts = {}, viewport = {width: 1100, height: 900}) {
   const o = { timings:"404", iife:"ok", esm:"ok", esmShape:"needsLists", hafsPath:"404", text:"ok", index:"ok", audio:"404", sw:false, ...opts };
   const browser = await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined,
     args: ["--autoplay-policy=no-user-gesture-required"] });
-  const context = await browser.newContext({ viewport, serviceWorkers: o.sw ? "allow" : "block", ...(o.userAgent ? {userAgent:o.userAgent} : {}) });
+  const context = await browser.newContext({ viewport, serviceWorkers: o.sw ? "allow" : "block", ...(o.userAgent ? {userAgent:o.userAgent} : {}), ...(o.touch ? {hasTouch:true, isMobile:true} : {}) });
   // the app opens the menu on tap only when set to; older tests were written for that behaviour
   const tap = o.tap || "menu";
   await context.addInitScript(t => { try { if (t !== "default" && localStorage.getItem("mushaf:tap-set") === null) { localStorage.setItem("mushaf:tapAction", JSON.stringify(t)); localStorage.setItem("mushaf:tap-set", "1"); } } catch {} }, tap);

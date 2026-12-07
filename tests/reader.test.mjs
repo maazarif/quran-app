@@ -616,7 +616,7 @@ test("Side by side with translation off: Arabic rows plus a hint to choose a tra
 }));
 
 /* ---------- IndoPak edition (real bundled text and fonts) ---------- */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 const IPDATA = JSON.parse(readFileSync(new URL("../data/indopak-15-lines.json", import.meta.url), "utf8"));
 const ipWordsOn = p => IPDATA[p-1].flatMap(l => l.t === "w" ? l.w : []);
 const pickIndopak = async page => {
@@ -1981,6 +1981,134 @@ test("Now Playing: new details only per surah, the position only per ayah (not e
   const m2 = await page.evaluate(() => __np.meta);
   assert.ok(m2 - np.meta >= 1 && m2 - np.meta <= 2, "details renewed for the new surah: " + (m2 - np.meta));
   assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), "Surah " + (await page.evaluate(() => document.querySelector("#pTitle").textContent.split(" 2:")[0])));
+}));
+
+/* ---------- pinch to zoom the Mushaf text ---------- */
+// two fingers, as a phone sends them: start apart by `from` px, move to `to` px apart, around (cx, cy)
+async function pinch(page, cx, cy, from, to, steps = 8) {
+  const cdp = await page.context().newCDPSession(page);
+  const pts = d => [{ x: cx - d / 2, y: cy, id: 0 }, { x: cx + d / 2, y: cy, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(from) });
+  for (let i = 1; i <= steps; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(from + (to - from) * i / steps) }); await page.waitForTimeout(30); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+const qsize = page => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--qsize")));
+const saved = (page, k) => page.evaluate(k => JSON.parse(localStorage.getItem("mushaf:" + k)), k);
+
+test("Pinch to zoom: two fingers make the Madani text larger and smaller, live, and it is remembered", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.waitForSelector(READY, { timeout: 15000 });
+  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector('#page .ayah');
+  const s0 = await qsize(page);
+  assert.equal(s0, 1.75);
+  const box = await page.locator("#page .text").first().boundingBox();
+  const lines0 = await page.locator("#page").evaluate(p => p.getBoundingClientRect().height);
+  await pinch(page, box.x + box.width / 2, box.y + 120, 100, 160);       // spread: 1.6x
+  await page.waitForTimeout(300);
+  const s1 = await qsize(page);
+  assert.ok(Math.abs(s1 - 2.8) < 0.01, "grew to the largest size: " + s1);
+  assert.ok(await page.locator("#page").evaluate(p => p.getBoundingClientRect().height) > lines0 * 1.3, "the text reflowed (page got longer)");
+  assert.equal(await saved(page, "size"), s1, "remembered");
+  await pinch(page, box.x + box.width / 2, box.y + 120, 200, 140);       // pinch in: 0.7x
+  await page.waitForTimeout(300);
+  const s2 = await qsize(page);
+  assert.ok(Math.abs(s2 - 1.95) < 0.001, "shrank to 0.7x, in the slider's steps: " + s2);
+  // not mistaken for a swipe (no page turn), a tap or a hold (no menu, no mark)
+  assert.match(await page.locator("#where").textContent(), /Page 50 of/);
+  assert.equal(await page.locator("#sheet").isHidden(), true);
+  assert.equal(await page.locator("#page .ayah.cur").count(), 0);
+  // the setting matches
+  await page.click("#openSettings"); assert.equal(+(await page.locator("#size").inputValue()), s2);
+  // and a fresh start keeps it
+  await page.reload(); await page.waitForSelector("#page .ayah");
+  assert.ok(Math.abs(await qsize(page) - s2) < 0.01);
+}, { width: 390, height: 844 }));
+
+test("Pinch to zoom: IndoPak previews smoothly, then lays out the larger text once; pinching back in returns to the printed lines", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#i562"); await page.waitForSelector(".ip .ayah", { timeout: 20000 });
+  assert.equal(await page.locator(".ipflow").count(), 0, "printed 15 lines to begin with");
+  const words = await wordsShown(page);
+  const b = await page.locator("#page .body").boundingBox();
+  // during the pinch: a preview (scaled), nothing re-laid out yet
+  const cdp = await page.context().newCDPSession(page);
+  const pts = d => [{ x: b.x + b.width / 2 - d / 2, y: b.y + 150, id: 0 }, { x: b.x + b.width / 2 + d / 2, y: b.y + 150, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(100) });
+  for (const d of [120, 140, 150]) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(d) }); await page.waitForTimeout(40); }
+  assert.match(await page.locator("#page .body").evaluate(x => x.style.transform), /scale\(1\.5/);
+  assert.match(await page.locator("#zoomPill").textContent(), /Text size 150%/);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForSelector(".ipflow", { timeout: 5000 });
+  assert.equal(await saved(page, "ipScale"), 1.5);
+  assert.equal(await page.locator("#page .body").evaluate(x => x.style.transform), "", "no leftover scaling");
+  assert.deepEqual(await wordsShown(page), words, "same words, in the same order");
+  // pinch all the way in: back to the printed page
+  const b2 = await page.locator("#page .body").boundingBox();
+  await pinch(page, b2.x + b2.width / 2, b2.y + 150, 200, 80);
+  await page.waitForFunction(() => !document.querySelector(".ipflow"), null, { timeout: 5000 });
+  assert.equal(await saved(page, "ipScale"), 1);
+}, { width: 390, height: 844 }));
+
+test("Pinch to zoom on a trackpad (ctrl + wheel) changes the text size, not the page zoom", () => withPage({}, async ({ page }) => {
+  await page.waitForSelector(READY, { timeout: 15000 });
+  const b = await page.locator("#page .text").first().boundingBox();
+  await page.mouse.move(b.x + 50, b.y + 50);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -60); await page.waitForTimeout(30); }
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(400);
+  const s = await qsize(page);
+  assert.ok(s > 1.75 * 1.5 && s <= 2.8, "bigger: " + s);
+  assert.equal(await saved(page, "size"), s);
+  // a plain wheel still just scrolls
+  await page.mouse.wheel(0, 200); await page.waitForTimeout(300);
+  assert.equal(await qsize(page), s);
+}));
+
+/* ---------- release hygiene ---------- */
+test("Release: the version shown in Settings matches the offline cache version; privacy policy linked and published", async () => {
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8"), sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  const build = app.match(/const APP_VERSION = "1\.0 \(build (\d+)\)"/), cache = sw.match(/const VERSION = "mushaf-v(\d+)"/);
+  assert.ok(build && cache); assert.equal(build[1], cache[1], "bump both together");
+  const pages = readFileSync(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
+  assert.match(pages, /cp -r index\.html privacy\.html /, "privacy.html is published");
+  const priv = readFileSync(new URL("../privacy.html", import.meta.url), "utf8");
+  for (const host of ["GitHub Pages", "jsDelivr", "MP3Quran", "Tarteel", "QuranicAudio", "EveryAyah"]) assert.ok(priv.includes(host), "privacy policy names " + host);
+  // every host the app or its recordings use is named in the privacy policy
+  const timings = readdirSync(new URL("../data/timings/", import.meta.url)).flatMap(f => Object.values(JSON.parse(readFileSync(new URL("../data/timings/" + f, import.meta.url), "utf8")).audio));
+  const hosts = new Set(timings.map(u => new URL(u).hostname.split(".").slice(-2, -1)[0]));
+  for (const h of hosts) assert.ok(new RegExp(h, "i").test(priv.replace(/\s/g, "")), "privacy policy covers " + h);
+});
+
+test("Release: Settings shows the version and a privacy link that opens the policy", () => withPage({}, async ({ page }) => {
+  await page.waitForSelector(READY, { timeout: 15000 });
+  await page.click("#openSettings");
+  const about = page.locator(".sheet .about");
+  assert.match(await about.textContent(), /Mushaf Reader 1\.0 \(build \d+\) · Privacy/);
+  assert.equal(await about.locator("a", { hasText: "Privacy" }).getAttribute("href"), "privacy.html");
+}));
+
+test("Release: the iPhone app has its privacy manifest, background audio, and Web Inspector only in development builds", async () => {
+  const pm = readFileSync(new URL("../ios/Mushaf/PrivacyInfo.xcprivacy", import.meta.url), "utf8");
+  assert.match(pm, /<key>NSPrivacyTracking<\/key>\s*<false\/>/); assert.match(pm, /<key>NSPrivacyCollectedDataTypes<\/key>\s*<array\/>/);
+  const vc = readFileSync(new URL("../ios/Mushaf/MushafViewController.swift", import.meta.url), "utf8");
+  assert.match(vc, /#if DEBUG\s+if #available\(iOS 16\.4, \*\) \{ webView\.isInspectable = true \}/);
+  assert.ok(!/evaluateJavaScript/.test(vc), "no leftover diagnostics");
+  const yml = readFileSync(new URL("../ios/project.yml", import.meta.url), "utf8");
+  assert.match(yml, /UIBackgroundModes: \[audio\]/); assert.match(yml, /WKAppBoundDomains: \[maazarif\.github\.io\]/); assert.match(yml, /ITSAppUsesNonExemptEncryption: false/);
+  const gradle = readFileSync(new URL("../android/app/build.gradle.kts", import.meta.url), "utf8");
+  assert.match(gradle, /targetSdk = 36/); assert.match(gradle, /versionCode = \(System\.getenv\("GITHUB_RUN_NUMBER"\)/);
+});
+
+test("Release: each translation shows its source (Tanzil link-back, QuranEnc credit), and Settings credits all sources", () => withPage({}, async ({ page }) => {
+  await page.waitForSelector(READY, { timeout: 15000 });
+  for (const [id, name, url] of [["en", "Tanzil.net", "https://tanzil.net/trans/en.sahih"], ["zh", "QuranEnc.com", "https://quranenc.com/en/browse/chinese_makin"], ["id", "QuranEnc.com", "https://quranenc.com/en/browse/indonesian_affairs"]]) {
+    await page.evaluate(id => { localStorage.setItem("mushaf:trans", JSON.stringify(id)); }, id);
+    await page.reload(); await page.waitForSelector("#trans .tsrc a", { timeout: 15000 });
+    const a = page.locator("#trans .tsrc a");
+    assert.equal(await a.textContent(), name, id); assert.equal(await a.getAttribute("href"), url, id);
+  }
+  await page.click("#openSettings");
+  const about = await page.locator(".sheet .about").textContent();
+  assert.match(about, /Translations: Tanzil\.net and QuranEnc\.com via quran-json \(CC BY-SA 4\.0\)/);
 }));
 
 await run();

@@ -11,20 +11,25 @@ const SCRIPTS = [
   {id:"indopak",name:"IndoPak", cap:"Nastaleeq · 15 lines · 610 pages", font:'"IP Normal",serif', edition:"indopak"}
 ];
 const editionOf = id => (SCRIPTS.find(x=>x.id===id)||{}).edition || "madani";
+const APP_VERSION = "1.0 (build 27)";   // keep the build number equal to the service worker's cache version (a test checks)
 const isIP = () => editionOf(S.script) === "indopak";
 const TRANSLATIONS = [
   {id:"none",name:"Off",cap:"Mushaf only"},
-  {id:"en",name:"English",cap:"Saheeh International"},
-  {id:"ur",name:"اردو Urdu",cap:"Abul A'la Maududi",rtl:true},
-  {id:"id",name:"Indonesian",cap:"Ministry of Religious Affairs"},
-  {id:"tr",name:"Türkçe",cap:"Diyanet İşleri"},
-  {id:"fr",name:"Français",cap:"Muhammad Hamidullah"},
-  {id:"es",name:"Español",cap:"Muhammad Isa García"},
-  {id:"ru",name:"Русский",cap:"Elmir Kuliev"},
-  {id:"bn",name:"বাংলা Bengali",cap:"Muhiuddin Khan"},
-  {id:"zh",name:"中文 Chinese",cap:"Muhammad Makin"},
-  {id:"sv",name:"Svenska",cap:"Knut Bernström"}
+  {id:"en",name:"English",cap:"Saheeh International",src:"tanzil",code:"en.sahih"},
+  {id:"ur",name:"اردو Urdu",cap:"Abul A'la Maududi",rtl:true,src:"tanzil",code:"ur.maududi"},
+  {id:"id",name:"Indonesian",cap:"Ministry of Religious Affairs",src:"quranenc",code:"indonesian_affairs"},
+  {id:"tr",name:"Türkçe",cap:"Diyanet İşleri",src:"tanzil",code:"tr.diyanet"},
+  {id:"fr",name:"Français",cap:"Muhammad Hamidullah",src:"tanzil",code:"fr.hamidullah"},
+  {id:"es",name:"Español",cap:"Muhammad Isa García",src:"tanzil",code:"es.garcia"},
+  {id:"ru",name:"Русский",cap:"Elmir Kuliev",src:"tanzil",code:"ru.kuliev"},
+  {id:"bn",name:"বাংলা Bengali",cap:"Muhiuddin Khan",src:"tanzil",code:"bn.bengali"},
+  {id:"zh",name:"中文 Chinese",cap:"Muhammad Makin",src:"quranenc",code:"chinese_makin"},
+  {id:"sv",name:"Svenska",cap:"Knut Bernström",src:"tanzil",code:"sv.bernstrom"}
 ];
+// Tanzil allows its translations for non-commercial use, with a link back when more than three are used;
+// QuranEnc asks that it be named as the source. Both are shown under the translation.
+const TRANS_SOURCE = t => t.src==="quranenc" ? { name:"QuranEnc.com", url:"https://quranenc.com/en/browse/"+t.code }
+                                            : { name:"Tanzil.net", url:"https://tanzil.net/trans/"+t.code };
 const RECITERS = [
   {id:"Alafasy_128kbps",name:"Mishary Rashid Alafasy"},
   {id:"Husary_64kbps",name:"Mahmoud Khalil Al-Husary"},
@@ -523,6 +528,9 @@ function renderTrans(list, bySurah, err){
   box.hidden = false; box.replaceChildren();
   const T = TRANSLATIONS.find(t=>t.id===S.trans);
   box.append(el("h2",{}, S.trans==="none" ? "Transliteration" : T.name+" · "+T.cap+(S.translit?" · with transliteration":"")));
+  { const src = S.trans==="none" ? { name:"Tanzil.net", url:"https://tanzil.net/trans/en.transliteration" } : TRANS_SOURCE(T);
+    const c = el("p",{class:"tsrc"}); c.append("Source: ", el("a",{href:src.url,target:"_blank",rel:"noopener"},src.name), S.trans!=="none" && T.src!=="quranenc" ? " · for non-commercial use" : "");
+    box.append(c); }
   if(err){ box.append(el("p",{class:"empty"},"The translation didn't load. Check your internet connection, then turn the page to try again.")); return; }
   for(const [s,a] of list){
     const v = verse(bySurah[s],a), k = key(s,a);
@@ -1060,6 +1068,12 @@ function settingsSheet(){
   nodes.push(fc);
 
   nodes.push(reciterField());
+  // version (matches the offline cache, so a support question can name it) and the privacy policy
+  const ab = el("p",{class:"about"});
+  ab.append("Mushaf Reader "+APP_VERSION+" · ", el("a",{href:"privacy.html"},"Privacy"), " · Quran text verified against the King Fahd Complex's official text · Translations: ",
+    el("a",{href:"https://tanzil.net/trans/",target:"_blank",rel:"noopener"},"Tanzil.net"), " and ", el("a",{href:"https://quranenc.com/",target:"_blank",rel:"noopener"},"QuranEnc.com"),
+    " via ", el("a",{href:"https://github.com/risan/quran-json",target:"_blank",rel:"noopener"},"quran-json"), " (CC BY-SA 4.0)");
+  nodes.push(ab);
   openSheet(nodes);
 }
 // Change script style; moving between Madani and IndoPak keeps your place (the first ayah on the page).
@@ -1187,12 +1201,14 @@ function tapAyah(k){
 let holdT = null, held = false;
 const holdStart = e=>{
   const x = e.target.closest("[data-k]"); held = false; clearTimeout(holdT);
+  if(Z.active || (e.isPrimary === false)) return;        // a second finger: a pinch, not a press
   if(!x || !tapHighlights()) return;
   holdT = setTimeout(()=>{ held = true; ayahSheet(x.dataset.k); }, 500);   // press and hold: full menu
 };
 const holdEnd = ()=>clearTimeout(holdT);
 const pick = e=>{
   const x = e.target.closest("[data-k]"); if(!x) return;
+  if(Z.active || Date.now()-Z.endedAt < 500) return;      // the end of a pinch is not a tap
   if(held){ held = false; return; }       // the hold already opened the menu
   tapAyah(x.dataset.k);
 };
@@ -1255,9 +1271,71 @@ $("juzJump").onchange=e=>{
 };
 $("pageJump").onchange=e=>go(+e.target.value);
 let sx=null,sy=null;
-$("page").addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
-$("page").addEventListener("touchend",e=>{ if(sx===null) return; const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
+$("page").addEventListener("touchstart",e=>{ if(e.touches.length>1 || Z.active){ sx=null; return; } sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
+$("page").addEventListener("touchend",e=>{ if(sx===null || Z.active || Date.now()-Z.endedAt<400) { sx=null; return; } const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
   if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5) go(S.page+(dx>0?1:-1)); },{passive:true}); /* RTL book: drag right = next page */
+/* Pinch to zoom the Mushaf text: two fingers on a phone or tablet, or a pinch on a trackpad (ctrl + wheel).
+   It changes the same text size as Settings › Text size, so the lines reflow at the new size and the choice is
+   kept. Madani text resizes live. IndoPak pages are laid out line by line, so they show a smooth preview while
+   the fingers move and are laid out again once at the end. The ayah under the fingers stays where it was. */
+const Z = { active:false, endedAt:0, d0:0, v0:0, v:0, cx:0, cy:0, anchor:null, anchorY:0, raf:0, wheelT:0 };
+const zoomRange = () => isIP() ? [1, 2.2] : [1.2, 2.8];
+const zoomValue = () => isIP() ? S.ipScale : S.size;
+const zoomLabel = v => isIP() ? (v <= 1.001 ? "Printed lines" : "Text size "+Math.round(v*100)+"%") : "Text size "+Math.round(v/1.75*100)+"%";
+const clampZoom = v => { const [a,b] = zoomRange(); return Math.round(Math.min(b, Math.max(a, v))*20)/20; };   // the settings sliders' steps
+function zoomBegin(cx, cy){
+  clearTimeout(holdT); held = false; sx = null;
+  Z.active = true; Z.v0 = Z.v = zoomValue(); Z.cx = cx; Z.cy = cy;
+  const hit = document.elementFromPoint(cx, cy), a = hit && hit.closest && hit.closest("#page [data-k]");
+  Z.anchor = a ? a.dataset.k : null; Z.anchorY = a ? a.getBoundingClientRect().top : 0;
+  $("zoomPill").hidden = false; $("zoomPill").textContent = zoomLabel(Z.v);
+}
+function zoomTo(v){
+  v = clampZoom(v); if(v === Z.v) return; Z.v = v;
+  $("zoomPill").textContent = zoomLabel(v);
+  cancelAnimationFrame(Z.raf);
+  Z.raf = requestAnimationFrame(()=>{
+    if(isIP()){ const b = $("page").querySelector(".body"); if(b){ b.style.transformOrigin = Z.cx+"px "+(Z.cy - b.getBoundingClientRect().top)+"px"; b.style.transform = "scale("+(Z.v/Z.v0)+")"; } }
+    else { S.size = Z.v; applyStyle(); keepAnchor(); }
+  });
+}
+function keepAnchor(){
+  if(!Z.anchor) return; const a = document.querySelector('#page [data-k="'+Z.anchor+'"]'); if(!a) return;
+  window.scrollBy(0, a.getBoundingClientRect().top - Z.anchorY);
+}
+async function zoomEnd(){
+  if(!Z.active) return;
+  cancelAnimationFrame(Z.raf); Z.active = false; Z.endedAt = Date.now();
+  setTimeout(()=>{ $("zoomPill").hidden = true; }, 700);
+  if(Z.v === Z.v0){ const b = $("page").querySelector(".body"); if(b) b.style.transform = ""; return; }
+  if(isIP()){ S.ipScale = Z.v; save(); await renderPage(); }
+  else { S.size = Z.v; applyStyle(); save(); }
+  keepAnchor();
+}
+{
+  const pg = $("page"), dist = t => Math.hypot(t[0].clientX-t[1].clientX, t[0].clientY-t[1].clientY);
+  pg.addEventListener("touchstart", e=>{
+    if(e.touches.length !== 2) return;
+    zoomBegin((e.touches[0].clientX+e.touches[1].clientX)/2, (e.touches[0].clientY+e.touches[1].clientY)/2);
+    Z.d0 = dist(e.touches) || 1;
+  }, {passive:true});
+  pg.addEventListener("touchmove", e=>{
+    if(!Z.active || e.touches.length !== 2) return;
+    e.preventDefault();                                  // the text grows, not the whole page
+    zoomTo(Z.v0 * dist(e.touches) / Z.d0);
+  }, {passive:false});
+  for(const ev of ["touchend","touchcancel"]) pg.addEventListener(ev, e=>{ if(Z.active && e.touches.length < 2) zoomEnd(); }, {passive:true});
+  // iPhone Safari's own pinch-zoom events: keep them from magnifying the page
+  for(const ev of ["gesturestart","gesturechange","gestureend"]) pg.addEventListener(ev, e=>e.preventDefault(), {passive:false});
+  // trackpad pinch (arrives as a wheel event with ctrl held), and ctrl + mouse wheel
+  pg.addEventListener("wheel", e=>{
+    if(!e.ctrlKey) return;
+    e.preventDefault();
+    if(!Z.active) zoomBegin(e.clientX, e.clientY);
+    zoomTo(Z.v * Math.exp(-e.deltaY/120));
+    clearTimeout(Z.wheelT); Z.wheelT = setTimeout(zoomEnd, 250);
+  }, {passive:false});
+}
 // Page links: #p42 is page 42 of the Madani Mushaf, #i42 page 42 of the IndoPak Mushaf.
 // Read the page from the event's own URL: the app may already have rewritten location.hash.
 async function openLink(hash){

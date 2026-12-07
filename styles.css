@@ -363,3 +363,11 @@ input[type=range]{width:100%;accent-color:var(--frame)}
 .plog summary{cursor:pointer;font-size:.85rem;font-weight:600}
 .plog .tr{font-size:.78rem;margin:6px 0}
 .plog pre{margin:0;max-height:180px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:var(--ink)}
+
+/* pinch to zoom: the size, shown while the fingers move */
+.zoompill{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:31;background:var(--ink);color:var(--paper);padding:7px 14px;border-radius:999px;font-size:.85rem;font-weight:600;font-variant-numeric:tabular-nums;box-shadow:0 8px 24px -8px rgba(0,0,0,.4);pointer-events:none}
+#page .body{will-change:auto}
+.sheet .about{margin:4px 0 0;font-size:.78rem;color:var(--muted);text-align:center}
+.sheet .about a{color:var(--frame)}
+.trans .tsrc{margin:-4px 4px 8px;font-size:.72rem;color:var(--muted)}
+.trans .tsrc a{color:var(--frame)}

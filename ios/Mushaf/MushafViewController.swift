@@ -29,7 +29,9 @@ final class MushafViewController: UIViewController, WKNavigationDelegate, WKUIDe
         webView.isOpaque = false
         webView.backgroundColor = UIColor(named: "Ground")
         webView.scrollView.backgroundColor = UIColor(named: "Ground")
-        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #if DEBUG
+        if #available(iOS 16.4, *) { webView.isInspectable = true }   // Safari's Web Inspector, development builds only
+        #endif
         view = webView
     }
 
@@ -44,7 +46,6 @@ final class MushafViewController: UIViewController, WKNavigationDelegate, WKUIDe
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         let own = url.host == Self.home.host && url.path.hasPrefix("/quran-app")
-        log.notice("navigation \(url.absoluteString, privacy: .public) main=\(action.targetFrame?.isMainFrame ?? false) own=\(own)")
         if own || ["about", "blob", "data"].contains(url.scheme ?? "") || action.targetFrame?.isMainFrame == false {
             return decisionHandler(.allow)
         }
@@ -59,14 +60,9 @@ final class MushafViewController: UIViewController, WKNavigationDelegate, WKUIDe
         return nil
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { log.notice("committed \(webView.url?.absoluteString ?? "", privacy: .public)") }
-
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         offline.isHidden = true
-        log.notice("finished \(webView.url?.absoluteString ?? "", privacy: .public)")
-        webView.evaluateJavaScript("document.title + ' | ' + document.readyState + ' | text ' + document.body.innerText.length") { r, e in
-            log.notice("page: \(String(describing: r ?? e), privacy: .public)")
-        }
+        log.info("loaded \(webView.url?.absoluteString ?? "", privacy: .public)")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
