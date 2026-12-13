@@ -1983,7 +1983,7 @@ test("Now Playing: new details only per surah, the position only per ayah (not e
   assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), "Surah " + (await page.evaluate(() => document.querySelector("#pTitle").textContent.split(" 2:")[0])));
 }));
 
-/* ---------- pinch to zoom the Mushaf text ---------- */
+/* ---------- zoom: two fingers magnify the page itself (like Quran Majeed), with no reflow and no practical limit ---------- */
 // two fingers, as a phone sends them: start apart by `from` px, move to `to` px apart, around (cx, cy)
 async function pinch(page, cx, cy, from, to, steps = 8) {
   const cdp = await page.context().newCDPSession(page);
@@ -1991,63 +1991,139 @@ async function pinch(page, cx, cy, from, to, steps = 8) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(from) });
   for (let i = 1; i <= steps; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(from + (to - from) * i / steps) }); await page.waitForTimeout(30); }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(80);
 }
-const qsize = page => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--qsize")));
+// one finger dragged from (x, y) by (dx, dy)
+async function drag(page, x, y, dx, dy, steps = 8) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
+  for (let i = 1; i <= steps; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx * i / steps, y: y + dy * i / steps, id: 0 }] }); await page.waitForTimeout(20); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(80);
+}
+const zoomOf = page => page.$eval("#page .frame", f => { const m = /scale\(([\d.]+)\)/.exec(f.style.transform); return m ? +m[1] : 1; });
 const saved = (page, k) => page.evaluate(k => JSON.parse(localStorage.getItem("mushaf:" + k)), k);
+// the visible part of the zoomed page is always fully covered by the page (no empty gap at any edge)
+const covered = page => page.evaluate(() => { const p = document.getElementById("page"), f = p.querySelector(".frame");
+  const box = { l: p.getBoundingClientRect().left + f.offsetLeft, t: p.getBoundingClientRect().top + f.offsetTop }; box.r = box.l + f.offsetWidth; box.b = box.t + f.offsetHeight;
+  const z = f.getBoundingClientRect(); return z.left <= box.l + 0.5 && z.top <= box.t + 0.5 && z.right >= box.r - 0.5 && z.bottom >= box.b - 0.5; });
 
-test("Pinch to zoom: two fingers make the Madani text larger and smaller, live, and it is remembered", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
-  await page.waitForSelector(READY, { timeout: 15000 });
-  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector('#page .ayah');
-  const s0 = await qsize(page);
-  assert.equal(s0, 1.75);
-  const box = await page.locator("#page .text").first().boundingBox();
-  const lines0 = await page.locator("#page").evaluate(p => p.getBoundingClientRect().height);
-  await pinch(page, box.x + box.width / 2, box.y + 120, 100, 160);       // spread: 1.6x
-  await page.waitForTimeout(300);
-  const s1 = await qsize(page);
-  assert.ok(Math.abs(s1 - 2.8) < 0.01, "grew to the largest size: " + s1);
-  assert.ok(await page.locator("#page").evaluate(p => p.getBoundingClientRect().height) > lines0 * 1.3, "the text reflowed (page got longer)");
-  assert.equal(await saved(page, "size"), s1, "remembered");
-  await pinch(page, box.x + box.width / 2, box.y + 120, 200, 140);       // pinch in: 0.7x
-  await page.waitForTimeout(300);
-  const s2 = await qsize(page);
-  assert.ok(Math.abs(s2 - 1.95) < 0.001, "shrank to 0.7x, in the slider's steps: " + s2);
-  // not mistaken for a swipe (no page turn), a tap or a hold (no menu, no mark)
+test("Zoom: two fingers magnify the page itself; the text size setting and the lines stay exactly as they were", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector("#page .ayah");
+  const before = await page.evaluate(() => ({ h: document.getElementById("page").offsetHeight, text: document.querySelector("#page .text").offsetHeight, size: getComputedStyle(document.documentElement).getPropertyValue("--qsize") }));
+  const size0 = await saved(page, "size");
+  const b = await page.locator("#page .text").first().boundingBox();
+  const cx = b.x + b.width / 2, cy = b.y + 140;
+  const under = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y).closest("[data-k]"); return e && e.dataset.k; }, [cx, cy]);
+  await pinch(page, cx, cy, 80, 320);                               // spread 4x
+  assert.ok(Math.abs(await zoomOf(page) - 4) < 0.05, "4x: " + await zoomOf(page));
+  const after = await page.evaluate(() => ({ h: document.getElementById("page").offsetHeight, text: document.querySelector("#page .text").offsetHeight, size: getComputedStyle(document.documentElement).getPropertyValue("--qsize") }));
+  assert.deepEqual(after, before, "nothing laid out again: same page height, same lines, same text size");
+  assert.equal(await saved(page, "size"), size0, "the text size setting is untouched");
+  assert.equal(await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y).closest("[data-k]"); return e && e.dataset.k; }, [cx, cy]), under, "the ayah under the fingers stays under them");
+  // the magnified page stays inside its own section
+  assert.match(await page.$eval("#page", p => getComputedStyle(p).overflow), /clip|hidden/);
+  assert.ok(await covered(page));
+  const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  assert.ok(sw <= cw, "the zoomed page does not widen the screen: " + sw + " > " + cw);
+  const pb = await page.locator("#playBtn").boundingBox();
+  assert.ok(pb.y + pb.height <= 844, "the player stays on screen");
+  assert.match(await page.locator("#zoomPill").textContent(), /400% · Reset/);
+  // not mistaken for a swipe, a tap or a hold
   assert.match(await page.locator("#where").textContent(), /Page 50 of/);
   assert.equal(await page.locator("#sheet").isHidden(), true);
   assert.equal(await page.locator("#page .ayah.cur").count(), 0);
-  // the setting matches
-  await page.click("#openSettings"); assert.equal(+(await page.locator("#size").inputValue()), s2);
-  // and a fresh start keeps it
-  await page.reload(); await page.waitForSelector("#page .ayah");
-  assert.ok(Math.abs(await qsize(page) - s2) < 0.01);
+  // Reset puts the page back
+  await page.click("#zoomPill");
+  assert.equal(await zoomOf(page), 1);
+  assert.equal(await page.locator("#zoomPill").isHidden(), true);
+  assert.equal(await page.$eval("#page", p => getComputedStyle(p).overflow), "visible");
 }, { width: 390, height: 844 }));
 
-test("Pinch to zoom: IndoPak previews smoothly, then lays out the larger text once; pinching back in returns to the printed lines", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+test("Zoom: no practical limit — one word can fill the screen", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector("#page .ayah");
+  const b = await page.locator("#page .text").first().boundingBox();
+  for (let i = 0; i < 3; i++) await pinch(page, b.x + b.width / 2, b.y + 140, 60, 260);   // 4.3x each time
+  const z = await zoomOf(page);
+  assert.ok(z >= 40 - 0.01, "zoomed to " + z);
+  const end = await page.locator("#page .end").first().boundingBox();          // an ayah-number ornament, now huge
+  const w = await page.evaluate(() => document.querySelector("#page .end").getBoundingClientRect().width);
+  assert.ok(w > 390, "a single ayah number is wider than the screen: " + w);
+  assert.ok(await covered(page));
+  assert.ok(end);
+  const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  assert.ok(sw <= cw, "no sideways scrolling at 40x: " + sw);
+}, { width: 390, height: 844 }));
+
+test("Zoom: one finger moves around the page, never past its edges; a drag is not a tap; a still tap still marks an ayah", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector("#page .ayah");
+  const b = await page.locator("#page .text").first().boundingBox();
+  await pinch(page, b.x + b.width / 2, b.y + 140, 100, 300);   // 3x
+  const t0 = await page.$eval("#page .frame", f => f.style.transform);
+  await drag(page, 200, b.y + 120, 120, 0);
+  const t1 = await page.$eval("#page .frame", f => f.style.transform);
+  assert.notEqual(t1, t0, "the page moved under the finger");
+  assert.equal(await page.locator("#page .ayah.cur").count(), 0, "the drag did not mark an ayah");
+  for (const [dx, dy] of [[-2000, 0], [2000, 0], [0, -900], [0, 900]]) { await drag(page, 200, b.y + 120, dx / 10, dy / 10, 10); assert.ok(await covered(page), "covered after " + dx + "," + dy); }
+  await page.waitForTimeout(450);
+  // a still tap in the middle of what's on screen marks the ayah there
+  const [tx, ty] = await page.evaluate(() => { const p = document.getElementById("page").getBoundingClientRect(); return [(p.left + p.right) / 2, (Math.max(p.top, 0) + Math.min(p.bottom, innerHeight)) / 2]; });
+  const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y).closest("[data-k]"); return e && e.dataset.k; }, [tx, ty]);
+  assert.ok(hit, "an ayah is under the middle of the zoomed page");
+  await page.touchscreen.tap(tx, ty);
+  await page.waitForFunction(k => document.querySelector('#page .ayah.cur[data-k="' + k + '"]'), hit, { timeout: 3000 });
+}, { width: 390, height: 844 }));
+
+test("Zoom: turning the page keeps the zoom and opens the next page at its top right; a firm drag at the edge turns it", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#p50"); await page.waitForSelector("#page .ayah");
+  const b = await page.locator("#page .text").first().boundingBox();
+  await pinch(page, b.x + b.width / 2, b.y + 140, 100, 250);   // 2.5x
+  await page.click("#nextBtn");
+  await page.waitForFunction(() => /Page 51 of/.test(document.getElementById("where").textContent));
+  await page.waitForTimeout(150);
+  assert.ok(Math.abs(await zoomOf(page) - 2.5) < 0.05, "zoom kept");
+  const topRight = await page.evaluate(() => { const p = document.getElementById("page"), f = p.querySelector(".frame"), z = f.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    return [Math.abs(z.right - (pr.left + f.offsetLeft + f.offsetWidth)), Math.abs(z.top - (pr.top + f.offsetTop))]; });
+  assert.ok(topRight[0] < 1 && topRight[1] < 1, "starts at the top right: " + topRight);
+  // a drag that stays inside the page only moves around it
+  await drag(page, 100, b.y + 100, 120, 0);
+  assert.match(await page.locator("#where").textContent(), /Page 51 of/);
+  // reaching the left end of the lines and dragging on past the edge turns to the next page (the Mushaf reads right to left)
+  await drag(page, 40, b.y + 100, 320, 0, 12);
+  await drag(page, 40, b.y + 100, 320, 0, 12);
+  await page.waitForFunction(() => /Page 52 of/.test(document.getElementById("where").textContent), null, { timeout: 3000 });
+  assert.ok(Math.abs(await zoomOf(page) - 2.5) < 0.05);
+}, { width: 390, height: 844 }));
+
+test("Zoom in IndoPak: the printed 15 lines stay as printed (no rewrapping), and the text size setting is untouched", () => withPage({ touch: true, tap: "default" }, async ({ page }) => {
   await page.goto(PAGE_URL + "#i562"); await page.waitForSelector(".ip .ayah", { timeout: 20000 });
-  assert.equal(await page.locator(".ipflow").count(), 0, "printed 15 lines to begin with");
-  const words = await wordsShown(page);
+  const words = await wordsShown(page), ip0 = await saved(page, "ipScale");
   const b = await page.locator("#page .body").boundingBox();
-  // during the pinch: a preview (scaled), nothing re-laid out yet
-  const cdp = await page.context().newCDPSession(page);
-  const pts = d => [{ x: b.x + b.width / 2 - d / 2, y: b.y + 150, id: 0 }, { x: b.x + b.width / 2 + d / 2, y: b.y + 150, id: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(100) });
-  for (const d of [120, 140, 150]) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(d) }); await page.waitForTimeout(40); }
-  assert.match(await page.locator("#page .body").evaluate(x => x.style.transform), /scale\(1\.5/);
-  assert.match(await page.locator("#zoomPill").textContent(), /Text size 150%/);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForSelector(".ipflow", { timeout: 5000 });
-  assert.equal(await saved(page, "ipScale"), 1.5);
-  assert.equal(await page.locator("#page .body").evaluate(x => x.style.transform), "", "no leftover scaling");
-  assert.deepEqual(await wordsShown(page), words, "same words, in the same order");
-  // pinch all the way in: back to the printed page
-  const b2 = await page.locator("#page .body").boundingBox();
-  await pinch(page, b2.x + b2.width / 2, b2.y + 150, 200, 80);
-  await page.waitForFunction(() => !document.querySelector(".ipflow"), null, { timeout: 5000 });
-  assert.equal(await saved(page, "ipScale"), 1);
+  await pinch(page, b.x + b.width / 2, b.y + 150, 80, 300);   // 3.75x
+  assert.ok(Math.abs(await zoomOf(page) - 3.75) < 0.05);
+  assert.equal(await page.locator(".ipflow").count(), 0, "still the printed lines");
+  assert.equal(await page.locator(".ipl").count(), 15);
+  assert.deepEqual(await wordsShown(page), words);
+  assert.equal(await saved(page, "ipScale"), ip0, "text size setting untouched");
+  assert.ok(await covered(page));
 }, { width: 390, height: 844 }));
 
-test("Pinch to zoom on a trackpad (ctrl + wheel) changes the text size, not the page zoom", () => withPage({}, async ({ page }) => {
+test("Zoom follows the recitation: the ayah being recited is brought into view inside the zoomed page", () => withPage({ touch: true, tap: "default", timings: "ok", audio: "ok" }, async ({ page }) => {
+  await page.goto(PAGE_URL + "#p1"); await page.waitForSelector("#page .ayah");
+  const b = await page.locator("#page .text").first().boundingBox();
+  await pinch(page, b.x + 160, b.y + 10, 50, 300);   // 6x near the top of the page
+  await page.click("#playBtn");
+  await page.waitForFunction(() => mushafAudio.readyState >= 2 && !mushafAudio.paused, null, { timeout: 8000 });
+  const T = TIM("Alafasy_128kbps");
+  await page.evaluate(t => { mushafAudio.currentTime = t; }, T.ayat[1].find(r => r[0] === 7)[1] / 1000 + 0.3);
+  await page.waitForSelector('#page .playing[data-k="1:7"]');
+  await page.waitForTimeout(700);
+  const inView = await page.evaluate(() => { const p = document.getElementById("page").getBoundingClientRect(), a = document.querySelector('#page .playing[data-k="1:7"]').getBoundingClientRect();
+    const cx = (a.left + a.right) / 2, cy = (a.top + a.bottom) / 2; return cx > p.left && cx < p.right && cy > p.top && cy < p.bottom; });
+  assert.ok(inView, "the recited ayah is inside the visible page");
+}, { width: 390, height: 844 }));
+
+test("Zoom on a trackpad (pinch, or ctrl + wheel) magnifies the page, not the text size; the wheel then moves around", () => withPage({}, async ({ page }) => {
   await page.waitForSelector(READY, { timeout: 15000 });
   const b = await page.locator("#page .text").first().boundingBox();
   await page.mouse.move(b.x + 50, b.y + 50);
@@ -2055,12 +2131,13 @@ test("Pinch to zoom on a trackpad (ctrl + wheel) changes the text size, not the 
   for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -60); await page.waitForTimeout(30); }
   await page.keyboard.up("Control");
   await page.waitForTimeout(400);
-  const s = await qsize(page);
-  assert.ok(s > 1.75 * 1.5 && s <= 2.8, "bigger: " + s);
-  assert.equal(await saved(page, "size"), s);
-  // a plain wheel still just scrolls
-  await page.mouse.wheel(0, 200); await page.waitForTimeout(300);
-  assert.equal(await qsize(page), s);
+  const z = await zoomOf(page);
+  assert.ok(z > 5, "magnified: " + z);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--qsize")), "1.75rem", "text size unchanged");
+  const t0 = await page.$eval("#page .frame", f => f.style.transform);
+  await page.mouse.wheel(0, 120); await page.waitForTimeout(200);
+  assert.notEqual(await page.$eval("#page .frame", f => f.style.transform), t0, "the wheel moves around the zoomed page");
+  assert.ok(await covered(page));
 }));
 
 /* ---------- release hygiene ---------- */

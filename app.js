@@ -11,7 +11,7 @@ const SCRIPTS = [
   {id:"indopak",name:"IndoPak", cap:"Nastaleeq · 15 lines · 610 pages", font:'"IP Normal",serif', edition:"indopak"}
 ];
 const editionOf = id => (SCRIPTS.find(x=>x.id===id)||{}).edition || "madani";
-const APP_VERSION = "1.0 (build 27)";   // keep the build number equal to the service worker's cache version (a test checks)
+const APP_VERSION = "1.0 (build 28)";   // keep the build number equal to the service worker's cache version (a test checks)
 const isIP = () => editionOf(S.script) === "indopak";
 const TRANSLATIONS = [
   {id:"none",name:"Off",cap:"Mushaf only"},
@@ -357,7 +357,9 @@ function renderRows(body, list, bySurah, ip, textErr){
 }
 
 let renderToken = 0;
-async function renderPage(){
+// every redraw keeps the zoom (the new page is magnified the same way)
+async function renderPage(){ await drawPage(); applyZoom(); }
+async function drawPage(){
   const token = ++renderToken;
   const ip = isIP();
   const p = S.page, list = PAGES[p] || [];
@@ -567,7 +569,7 @@ function go(p, keepAudio){
   p = Math.max(1, Math.min(COUNT, p|0));
   if(!READY){ S.page = p; save(); return; } // remembered; the first render shows it
   if(p===S.page && !keepAudio) return;
-  if(p!==S.page) { anchorKey = null; $("page").dataset.turn = p>S.page ? "fwd" : "back"; }
+  if(p!==S.page) { anchorKey = null; if(Z.s > 1){ Z.tx = -1e9; Z.ty = 0; } else $("page").dataset.turn = p>S.page ? "fwd" : "back"; }   // zoomed: the next page opens at its top right
   S.page = p; S.sel = null; save(); renderPage(); if(!keepAudio) window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -914,7 +916,7 @@ function markPlaying(){
   if(!P.cur) return;
   document.querySelectorAll('[data-k="'+P.cur+'"]').forEach(e=>e.classList.add("playing"));
   const a = document.querySelector('#page [data-k="'+P.cur+'"]');
-  if(a && P.playing) a.scrollIntoView({block:"nearest",behavior:"smooth"});
+  if(a && P.playing){ zoomShow(a); a.scrollIntoView({block:"nearest",behavior:"smooth"}); }
 }
 function updatePlayer(){
   const rec = RECITERS.find(r=>r.id===S.reciter);
@@ -1141,7 +1143,7 @@ function marksSheet(){
     const b = el("button",{class:"bm-item"});
     const t = el("span",{class:"t"}); t.append(el("b",{}, info.transliteration+" "+s+":"+a), el("span",{}, [bm?"Bookmarked":"", hl?hl+" highlight":""].filter(Boolean).join(" · ")));
     b.append(el("span",{class:"dot "+(hl||"")}), t, el("span",{class:"pg"},"p. "+AYAH_PAGE[k]));
-    b.onclick = ()=>{ closeSheet(); go(AYAH_PAGE[k]); setTimeout(()=>{ const e=document.querySelector('.ayah[data-k="'+k+'"]'); if(e){ e.scrollIntoView({block:"center",behavior:"smooth"}); e.classList.add("sel"); setTimeout(()=>e.classList.remove("sel"),1500);} },600); };
+    b.onclick = ()=>{ closeSheet(); go(AYAH_PAGE[k]); setTimeout(()=>{ const e=document.querySelector('.ayah[data-k="'+k+'"]'); if(e){ zoomShow(e); e.scrollIntoView({block:"center",behavior:"smooth"}); e.classList.add("sel"); setTimeout(()=>e.classList.remove("sel"),1500);} },600); };
     nodes.push(b);
   }
   const nHl = Object.keys(S.highlights).length;
@@ -1208,7 +1210,7 @@ const holdStart = e=>{
 const holdEnd = ()=>clearTimeout(holdT);
 const pick = e=>{
   const x = e.target.closest("[data-k]"); if(!x) return;
-  if(Z.active || Date.now()-Z.endedAt < 500) return;      // the end of a pinch is not a tap
+  if(Z.active || Date.now()-Z.endedAt < 500 || Date.now()-Z.panEnd < 400) return;   // the end of a pinch or a drag is not a tap
   if(held){ held = false; return; }       // the hold already opened the menu
   tapAyah(x.dataset.k);
 };
@@ -1242,7 +1244,7 @@ $("surahJump").onchange=e=>{ const s=+e.target.value; $("ayahJump").value=""; $(
 function showOnPage(k, sel, flash){
   const find = ()=>{
     const els = document.querySelectorAll(sel); if(!els.length) return false;
-    els[0].scrollIntoView({block:"center",behavior:"smooth"});
+    zoomShow(els[0]); els[0].scrollIntoView({block:"center",behavior:"smooth"});
     if(flash){ els.forEach(x=>x.classList.add("flash")); setTimeout(()=>els.forEach(x=>x.classList.remove("flash")), 1800); }
     return true;
   };
@@ -1271,70 +1273,127 @@ $("juzJump").onchange=e=>{
 };
 $("pageJump").onchange=e=>go(+e.target.value);
 let sx=null,sy=null;
-$("page").addEventListener("touchstart",e=>{ if(e.touches.length>1 || Z.active){ sx=null; return; } sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
-$("page").addEventListener("touchend",e=>{ if(sx===null || Z.active || Date.now()-Z.endedAt<400) { sx=null; return; } const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
+$("page").addEventListener("touchstart",e=>{ if(e.touches.length>1 || Z.active || Z.s>1){ sx=null; return; } sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
+$("page").addEventListener("touchend",e=>{ if(sx===null || Z.active || Z.s>1 || Date.now()-Z.endedAt<400) { sx=null; return; } const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
   if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5) go(S.page+(dx>0?1:-1)); },{passive:true}); /* RTL book: drag right = next page */
-/* Pinch to zoom the Mushaf text: two fingers on a phone or tablet, or a pinch on a trackpad (ctrl + wheel).
-   It changes the same text size as Settings › Text size, so the lines reflow at the new size and the choice is
-   kept. Madani text resizes live. IndoPak pages are laid out line by line, so they show a smooth preview while
-   the fingers move and are laid out again once at the end. The ayah under the fingers stays where it was. */
-const Z = { active:false, endedAt:0, d0:0, v0:0, v:0, cx:0, cy:0, anchor:null, anchorY:0, raf:0, wheelT:0 };
-const zoomRange = () => isIP() ? [1, 2.2] : [1.2, 2.8];
-const zoomValue = () => isIP() ? S.ipScale : S.size;
-const zoomLabel = v => isIP() ? (v <= 1.001 ? "Printed lines" : "Text size "+Math.round(v*100)+"%") : "Text size "+Math.round(v/1.75*100)+"%";
-const clampZoom = v => { const [a,b] = zoomRange(); return Math.round(Math.min(b, Math.max(a, v))*20)/20; };   // the settings sliders' steps
-function zoomBegin(cx, cy){
-  clearTimeout(holdT); held = false; sx = null;
-  Z.active = true; Z.v0 = Z.v = zoomValue(); Z.cx = cx; Z.cy = cy;
-  const hit = document.elementFromPoint(cx, cy), a = hit && hit.closest && hit.closest("#page [data-k]");
-  Z.anchor = a ? a.dataset.k : null; Z.anchorY = a ? a.getBoundingClientRect().top : 0;
-  $("zoomPill").hidden = false; $("zoomPill").textContent = zoomLabel(Z.v);
+/* Zoom: two fingers magnify the Mushaf page itself, like zooming into a photo of a printed page (as in Quran
+   Majeed). Nothing is laid out again and the text size setting is not touched: the page keeps its lines, and the
+   magnified page stays inside its own frame. Zoom as far as you like, even to one word filling the screen.
+   While zoomed, one finger moves around the page; at the edge of the page it scrolls on, and a firm sideways drag
+   at the edge turns the page. Turning the page keeps the zoom and starts at the top right, where a page begins.
+   The button at the top shows the zoom and puts the page back to normal. Trackpad: pinch, or ctrl + wheel. */
+const ZMAX = 40;
+const Z = { s:1, tx:0, ty:0, active:false, endedAt:0, pinch:null, pan:null, moved:false, panEnd:0, raf:0, wheelT:0 };
+const zFrame = () => $("page").querySelector(".frame");
+function zBox(){   // the frame's place on screen as laid out (offsets ignore the zoom)
+  const f = zFrame(); if(!f) return null;
+  const r = $("page").getBoundingClientRect();
+  return { x: r.left + f.offsetLeft, y: r.top + f.offsetTop, w: f.offsetWidth, h: f.offsetHeight };
 }
-function zoomTo(v){
-  v = clampZoom(v); if(v === Z.v) return; Z.v = v;
-  $("zoomPill").textContent = zoomLabel(v);
-  cancelAnimationFrame(Z.raf);
-  Z.raf = requestAnimationFrame(()=>{
-    if(isIP()){ const b = $("page").querySelector(".body"); if(b){ b.style.transformOrigin = Z.cx+"px "+(Z.cy - b.getBoundingClientRect().top)+"px"; b.style.transform = "scale("+(Z.v/Z.v0)+")"; } }
-    else { S.size = Z.v; applyStyle(); keepAnchor(); }
-  });
+function zClamp(){   // the magnified page always covers its frame: no empty space at the edges
+  const b = zBox(); if(!b) return;
+  Z.s = Math.min(ZMAX, Math.max(1, Z.s));
+  Z.tx = Math.min(0, Math.max(b.w*(1-Z.s), Z.tx));
+  Z.ty = Math.min(0, Math.max(b.h*(1-Z.s), Z.ty));
 }
-function keepAnchor(){
-  if(!Z.anchor) return; const a = document.querySelector('#page [data-k="'+Z.anchor+'"]'); if(!a) return;
-  window.scrollBy(0, a.getBoundingClientRect().top - Z.anchorY);
+function applyZoom(){
+  const f = zFrame(), on = Z.s > 1.001;
+  if(!on){ Z.s = 1; Z.tx = Z.ty = 0; }
+  if(f){ zClamp(); f.style.transformOrigin = "0 0"; f.style.transform = on ? "translate("+Z.tx+"px,"+Z.ty+"px) scale("+Z.s+")" : ""; }
+  $("page").classList.toggle("zoomed", on);
+  const btn = $("zoomPill");
+  btn.hidden = !on && !Z.active;
+  btn.textContent = Math.round(Z.s*100)+"%" + (on ? " · Reset" : "");
 }
-async function zoomEnd(){
-  if(!Z.active) return;
-  cancelAnimationFrame(Z.raf); Z.active = false; Z.endedAt = Date.now();
-  setTimeout(()=>{ $("zoomPill").hidden = true; }, 700);
-  if(Z.v === Z.v0){ const b = $("page").querySelector(".body"); if(b) b.style.transform = ""; return; }
-  if(isIP()){ S.ipScale = Z.v; save(); await renderPage(); }
-  else { S.size = Z.v; applyStyle(); save(); }
-  keepAnchor();
+const zDraw = () => { cancelAnimationFrame(Z.raf); Z.raf = requestAnimationFrame(applyZoom); };
+// zoom to scale s, keeping the point (cx, cy) on screen over the same spot of the page
+function zoomAt(s, cx, cy){
+  const b = zBox(); if(!b) return;
+  const px = (cx - b.x - Z.tx)/Z.s, py = (cy - b.y - Z.ty)/Z.s;
+  Z.s = Math.min(ZMAX, Math.max(1, s));
+  Z.tx = cx - b.x - px*Z.s; Z.ty = cy - b.y - py*Z.s;
+  zDraw();
 }
+function resetZoom(){ Z.s = 1; Z.tx = Z.ty = 0; applyZoom(); }
+// bring something on the page into view inside the zoomed frame (the ayah being recited, or one you went to)
+function zoomShow(node){
+  if(Z.s <= 1 || !node) return;
+  const b = zBox(); if(!b) return;
+  const r = node.getBoundingClientRect();
+  if(r.left >= b.x && r.right <= b.x+b.w && r.top >= b.y && r.bottom <= b.y+b.h) return;
+  const cx = (r.left + r.right)/2 - b.x - Z.tx, cy = (r.top + r.bottom)/2 - b.y - Z.ty;   // its place on the magnified page
+  const top = Math.max(b.y, 0), bottom = Math.min(b.y + b.h, innerHeight);                // the part of the frame on screen
+  Z.tx = b.w/2 - cx; Z.ty = (bottom > top ? (top + bottom)/2 : b.y + b.h/2) - b.y - cy;
+  applyZoom();
+}
+$("zoomPill").onclick = resetZoom;
 {
   const pg = $("page"), dist = t => Math.hypot(t[0].clientX-t[1].clientX, t[0].clientY-t[1].clientY);
+  const mid = t => [(t[0].clientX+t[1].clientX)/2, (t[0].clientY+t[1].clientY)/2];
   pg.addEventListener("touchstart", e=>{
-    if(e.touches.length !== 2) return;
-    zoomBegin((e.touches[0].clientX+e.touches[1].clientX)/2, (e.touches[0].clientY+e.touches[1].clientY)/2);
-    Z.d0 = dist(e.touches) || 1;
+    Z.moved = false;
+    if(e.touches.length === 2){
+      clearTimeout(holdT); held = false; sx = null; Z.pan = null;
+      const [cx, cy] = mid(e.touches), b = zBox();
+      Z.active = true; Z.pinch = { d0: dist(e.touches) || 1, s:Z.s, p: b ? [(cx - b.x - Z.tx)/Z.s, (cy - b.y - Z.ty)/Z.s] : [0,0] };
+      applyZoom();
+    } else if(e.touches.length === 1 && Z.s > 1){
+      const t = e.touches[0];
+      Z.pan = { x:t.clientX, y:t.clientY, tx:Z.tx, ty:Z.ty, ox:0, oy:0 };
+    }
   }, {passive:true});
   pg.addEventListener("touchmove", e=>{
-    if(!Z.active || e.touches.length !== 2) return;
-    e.preventDefault();                                  // the text grows, not the whole page
-    zoomTo(Z.v0 * dist(e.touches) / Z.d0);
-  }, {passive:false});
-  for(const ev of ["touchend","touchcancel"]) pg.addEventListener(ev, e=>{ if(Z.active && e.touches.length < 2) zoomEnd(); }, {passive:true});
-  // iPhone Safari's own pinch-zoom events: keep them from magnifying the page
-  for(const ev of ["gesturestart","gesturechange","gestureend"]) pg.addEventListener(ev, e=>e.preventDefault(), {passive:false});
-  // trackpad pinch (arrives as a wheel event with ctrl held), and ctrl + mouse wheel
-  pg.addEventListener("wheel", e=>{
-    if(!e.ctrlKey) return;
+    if(Z.active && e.touches.length === 2){
+      e.preventDefault();
+      const [cx, cy] = mid(e.touches), b = zBox(), P0 = Z.pinch; if(!b) return;
+      // the spot of the page that was under the fingers stays under them, even as the fingers move together
+      Z.s = Math.min(ZMAX, Math.max(1, P0.s * dist(e.touches) / P0.d0));
+      Z.tx = cx - b.x - P0.p[0]*Z.s; Z.ty = cy - b.y - P0.p[1]*Z.s;
+      zDraw();
+      return;
+    }
+    if(!Z.pan || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - Z.pan.x, dy = t.clientY - Z.pan.y;
+    if(!Z.moved && Math.hypot(dx, dy) < 6) return;
+    Z.moved = true; clearTimeout(holdT);
     e.preventDefault();
-    if(!Z.active) zoomBegin(e.clientX, e.clientY);
-    zoomTo(Z.v * Math.exp(-e.deltaY/120));
-    clearTimeout(Z.wheelT); Z.wheelT = setTimeout(zoomEnd, 250);
+    const wantX = Z.pan.tx + dx, wantY = Z.pan.ty + dy;
+    Z.tx = wantX; Z.ty = wantY; zClamp();
+    const ox = wantX - Z.tx, oy = wantY - Z.ty;
+    if(oy !== Z.pan.oy){ window.scrollBy(0, -(oy - Z.pan.oy)); Z.pan.oy = oy; }   // past the top or bottom: scroll on
+    Z.pan.ox = ox;
+    zDraw();
   }, {passive:false});
+  for(const ev of ["touchend","touchcancel"]) pg.addEventListener(ev, e=>{
+    if(Z.active && e.touches.length < 2){
+      Z.active = false; Z.endedAt = Date.now(); Z.pinch = null;
+      if(Z.s < 1.03) Z.s = 1;
+      applyZoom();
+      return;
+    }
+    if(Z.pan && !e.touches.length){
+      const p = Z.pan; Z.pan = null;
+      if(Z.moved){ Z.panEnd = Date.now();
+        // a firm sideways drag past the edge of the page turns it (the Mushaf reads right to left: drag right = next)
+        if(Math.abs(p.ox) > 70 && Math.abs(p.ox) > Math.abs(p.oy)) go(S.page + (p.ox > 0 ? 1 : -1));
+      }
+    }
+  }, {passive:true});
+  // iPhone Safari's own pinch-zoom events: keep them from magnifying the whole app
+  for(const ev of ["gesturestart","gesturechange","gestureend"]) pg.addEventListener(ev, e=>e.preventDefault(), {passive:false});
+  pg.addEventListener("wheel", e=>{
+    if(e.ctrlKey){   // trackpad pinch, or ctrl + mouse wheel
+      e.preventDefault();
+      zoomAt(Z.s * Math.exp(-e.deltaY/100), e.clientX, e.clientY);
+      clearTimeout(Z.wheelT); Z.wheelT = setTimeout(()=>{ if(Z.s < 1.03) resetZoom(); }, 300);
+      return;
+    }
+    if(Z.s <= 1) return;   // not zoomed: the wheel scrolls as usual
+    const tx = Z.tx, ty = Z.ty;
+    Z.tx -= e.deltaX; Z.ty -= e.deltaY; zClamp();
+    if(Z.tx !== tx || Z.ty !== ty){ e.preventDefault(); zDraw(); }   // at the edge: let the window scroll
+  }, {passive:false});
+  addEventListener("resize", ()=>setTimeout(applyZoom, 200));
 }
 // Page links: #p42 is page 42 of the Madani Mushaf, #i42 page 42 of the IndoPak Mushaf.
 // Read the page from the event's own URL: the app may already have rewritten location.hash.
