@@ -24,6 +24,7 @@ void main() {
   testWidgets('with no location yet, it asks where you are; entering coordinates shows the times', (t) async {
     await open(t, DateTime(2026, 6, 1, 9));
     expect(find.text('Where are you?'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('enterLoc')));
     await t.tap(find.byKey(const ValueKey('enterLoc')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const ValueKey('locName')), 'Seattle');

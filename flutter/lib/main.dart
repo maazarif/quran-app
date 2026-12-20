@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'companion/content.dart';
 import 'prayer/prayer_screen.dart';
 import 'quran/quran_data.dart';
 import 'quran/reader_screen.dart';
@@ -48,8 +49,9 @@ class _HomeShellState extends State<HomeShell> {
         },
       ),
       const PrayerScreen(),
-      const _Message('Athkar & duas', 'Morning and evening athkar, Hisn al-Muslim and the 99 Names come in a later test build.'),
-      const _Message('More', 'Hadith, giving and settings come in a later test build.'),
+      const AthkarScreen(),
+      const DuasScreen(),
+      const HadithScreen(),
     ];
     return Scaffold(
       body: IndexedStack(index: tab, children: screens),
@@ -60,7 +62,8 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Quran'),
           NavigationDestination(icon: Icon(Icons.access_time), selectedIcon: Icon(Icons.access_time_filled), label: 'Prayer'),
           NavigationDestination(icon: Icon(Icons.favorite_outline), selectedIcon: Icon(Icons.favorite), label: 'Athkar'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+          NavigationDestination(icon: Icon(Icons.volunteer_activism_outlined), selectedIcon: Icon(Icons.volunteer_activism), label: 'Duas'),
+          NavigationDestination(icon: Icon(Icons.auto_stories_outlined), selectedIcon: Icon(Icons.auto_stories), label: 'Hadith'),
         ],
       ),
     );

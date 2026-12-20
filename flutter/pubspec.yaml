@@ -11,9 +11,10 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.5.3
   adhan: ^2.0.0+1
-  hijri: ^3.0.0
   geolocator: ^14.0.0
   flutter_compass: ^0.8.1
+  http: ^1.2.2
+  path_provider: ^2.1.4
 
 dev_dependencies:
   flutter_test:
@@ -27,6 +28,10 @@ flutter:
   assets:
     - assets/data/uthmani-hafs.json
     - assets/data/madani-pages.json
+    - assets/data/companion/athkar.json
+    - assets/data/companion/duas.json
+    - assets/data/companion/hadith-books.json
+    - assets/data/companion/hadith-forty.json
   fonts:
     - family: Amiri Quran
       fonts:

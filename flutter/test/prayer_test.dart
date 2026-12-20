@@ -68,6 +68,7 @@ void main() {
     }
     expect(wrong, isEmpty, reason: wrong.take(10).join('\n'));
     expect(hijriText(DateTime(2025, 3, 1)), contains('Ramadan'));
+    expect(hijriOf(DateTime(2024, 12, 2)), [1, 6, 1446]);
     expect(hijriOf(DateTime(2025, 3, 1), adjust: 1)[0], hijriOf(DateTime(2025, 3, 2))[0]);
   });
 
@@ -96,7 +97,8 @@ void main() {
     expect(evening.nextAt.day, 2);
     expect(untilText(const Duration(minutes: 75)), 'in 1 h 15 min');
     expect(untilText(const Duration(minutes: 60)), 'in 1 h');
-    expect(untilText(const Duration(seconds: 20)), 'in less than a minute');
+    expect(untilText(const Duration(seconds: 20)), 'in 1 min'); // as the Companion: rounded up
+    expect(untilText(Duration.zero), 'in less than a minute');
     // adjustments and Hanafi Asr move the times
     final hanafi = const PrayerSettings(lat: 47.6062, lng: -122.3321, hanafi: true).timesFor(day);
     expect(hanafi['asr'].isAfter(t['asr']), isTrue);

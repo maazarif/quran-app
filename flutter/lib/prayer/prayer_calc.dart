@@ -1,5 +1,5 @@
 import 'package:adhan/adhan.dart';
-import 'package:hijri/hijri_calendar.dart';
+import 'umalqura_table.dart';
 
 /// Prayer time calculation, worked out on the phone with the adhan library (the Dart port of the same library
 /// the Companion web app uses). Tests check it against the published timetables adhan itself is tested against.
@@ -170,9 +170,22 @@ const hijriMonthsEn = ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", 
 const hijriMonthsAr = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
 
 /// The Umm al-Qura date of [d] (with the ±2 day adjustment for local moonsighting): [day, month, year].
+/// Same calendar as the Companion web app (see umalqura_table.dart); covers 1937 to 2077.
 List<int> hijriOf(DateTime d, {int adjust = 0}) {
-  final h = HijriCalendar.fromDate(dayOf(d).add(Duration(days: adjust)));
-  return [h.hDay, h.hMonth, h.hYear];
+  final dn = DateTime.utc(d.year, d.month, d.day).add(Duration(days: adjust)).millisecondsSinceEpoch ~/ 86400000;
+  final m = umalquraMonthStarts;
+  if (dn < m.first || dn >= m.last + 30) throw RangeError('Hijri dates are available from 1937 to 2077');
+  var lo = 0, hi = m.length - 1;
+  while (lo < hi) {
+    final mid = (lo + hi + 1) >> 1;
+    if (m[mid] <= dn) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  final months = umalquraFirstMonth - 1 + lo;
+  return [dn - m[lo] + 1, months % 12 + 1, umalquraFirstYear + months ~/ 12];
 }
 
 String hijriText(DateTime d, {int adjust = 0}) {
