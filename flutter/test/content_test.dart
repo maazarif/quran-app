@@ -99,7 +99,9 @@ void main() {
     final nawawi = data('hadith-forty')['nawawi']['hadiths'] as List;
     final want = nawawi[dayNumber(day) % nawawi.length];
     expect(find.textContaining('An-Nawawi ${want['n']}'), findsOneWidget);
+    await t.scrollUntilVisible(find.byKey(const ValueKey('book-bukhari')), 300, scrollable: find.byType(Scrollable).last);
     expect(find.byKey(const ValueKey('book-bukhari')), findsOneWidget);
+    await t.scrollUntilVisible(find.byKey(const ValueKey('forty-qudsi')), -300, scrollable: find.byType(Scrollable).last);
     await t.tap(find.byKey(const ValueKey('forty-qudsi')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('hadith-1')), findsOneWidget);
