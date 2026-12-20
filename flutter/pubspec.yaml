@@ -1,0 +1,36 @@
+name: noor
+description: "Noor: the Mushaf Reader and the Muslim Companion in one app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  crypto: ^3.0.6
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/uthmani-hafs.json
+    - assets/data/madani-pages.json
+  fonts:
+    - family: Amiri Quran
+      fonts:
+        - asset: assets/fonts/amiri-quran.ttf
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/amiri-regular.ttf
+        - asset: assets/fonts/amiri-bold.ttf
+          weight: 700
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/figtree.ttf
