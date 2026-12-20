@@ -144,11 +144,19 @@ class PrayerScreenState extends State<PrayerScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Next prayer', style: TextStyle(color: pal.paper.withValues(alpha: .8), fontSize: 13)),
             const SizedBox(height: 2),
-            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text(_label(up.next, up.nextAt).$1, style: TextStyle(color: pal.paper, fontSize: 28, fontWeight: FontWeight.w700)),
-              const SizedBox(width: 10),
-              Text(fmt(up.nextAt), key: const ValueKey('nextAt'), style: TextStyle(color: pal.paper, fontSize: 22)),
-              const Spacer(),
+            Row(children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                    Text(_label(up.next, up.nextAt).$1, style: TextStyle(color: pal.paper, fontSize: 28, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 10),
+                    Text(fmt(up.nextAt), key: const ValueKey('nextAt'), style: TextStyle(color: pal.paper, fontSize: 22)),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(up.next.ar, style: TextStyle(fontFamily: Fonts.arabicUi, color: pal.gilt, fontSize: 24)),
             ]),
             Text(untilText(up.nextAt.difference(now)), key: const ValueKey('until'), style: TextStyle(color: pal.paper, fontSize: 15)),
@@ -187,11 +195,15 @@ class PrayerScreenState extends State<PrayerScreen> {
                     ]),
                   ),
                   Text(p.ar, style: TextStyle(fontFamily: Fonts.arabicUi, color: pal.muted, fontSize: 17)),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   SizedBox(
                       width: 86,
-                      child: Text(fmt(t[p.key]), key: ValueKey('time-${p.key}'), textAlign: TextAlign.right,
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: p.minor ? pal.muted : pal.ink, fontFeatures: const [FontFeature.tabularFigures()]))),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(fmt(t[p.key]), key: ValueKey('time-${p.key}'), textAlign: TextAlign.right,
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: p.minor ? pal.muted : pal.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+                      )),
                 ]),
               ),
           ]),
@@ -213,7 +225,7 @@ class PrayerScreenState extends State<PrayerScreen> {
     final pal = context.pal;
     return SafeArea(
       child: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('بِسْمِ اللَّهِ', style: TextStyle(fontFamily: Fonts.arabicUi, fontSize: 28, color: pal.frame)),
