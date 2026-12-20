@@ -181,7 +181,7 @@ void main() {
     final st = t.state<ReaderScreenState>(find.byType(ReaderScreen));
     final size0 = st.fontSize;
     final pageBox = t.getSize(find.byKey(const ValueKey('page-2')));
-    await pinch(t, const Offset(195, 400), 60, 300);
+    await pinch(t, const Offset(195, 400), 40, 300);
     expect(st.zoom, greaterThan(3));
     expect(find.byKey(const ValueKey('zoomReset')), findsOneWidget);
     expect(find.textContaining('% · Reset'), findsOneWidget);

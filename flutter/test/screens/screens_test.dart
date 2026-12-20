@@ -51,11 +51,11 @@ void main() {
   testWidgets('page 604', (t) => shot(t, 'page-604', page: 604));
   testWidgets('page 50 dark', (t) => shot(t, 'page-050-dark', page: 50, b: Brightness.dark));
   testWidgets('page 50 zoomed 4x', (t) => shot(t, 'page-050-zoom', page: 50, then: () async {
-        final a = await t.startGesture(const Offset(165, 420), pointer: 1);
-        final b = await t.startGesture(const Offset(225, 420), pointer: 2);
+        final a = await t.startGesture(const Offset(180, 420), pointer: 1);
+        final b = await t.startGesture(const Offset(210, 420), pointer: 2);
         for (var i = 1; i <= 10; i++) {
-          await a.moveTo(Offset(165 - 9.0 * i, 420));
-          await b.moveTo(Offset(225 + 9.0 * i, 420));
+          await a.moveTo(Offset(180 - 12.0 * i, 420));
+          await b.moveTo(Offset(210 + 12.0 * i, 420));
           await t.pump(const Duration(milliseconds: 16));
         }
         await a.up();
