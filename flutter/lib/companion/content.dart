@@ -13,9 +13,11 @@ import '../theme.dart';
 /// built from the sources and checksums in its SOURCES.md; a test checks the checksums). The six large hadith
 /// collections load a chapter at a time from a pinned copy of fawazahmed0/hadith-api and are then kept on the phone.
 
-final _cache = <String, Future<dynamic>>{};
-Future<dynamic> loadContent(String name) =>
-    _cache.putIfAbsent(name, () async => jsonDecode(await loadAssetText('assets/data/companion/$name.json')));
+final _data = <String, dynamic>{};
+
+/// One of the content files, decoded once and then kept.
+Future<dynamic> loadContent(String name) async =>
+    _data[name] ??= jsonDecode(await loadAssetText('assets/data/companion/$name.json'));
 
 /// A bundled text file, decoded here (rootBundle.loadString hands large files to a background isolate, which
 /// widget tests can't run).
@@ -33,14 +35,39 @@ class _Loading extends StatelessWidget {
   Widget build(BuildContext context) => const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
 }
 
-Widget loadThen<T>(Future<dynamic> f, Widget Function(T data) build) => FutureBuilder<dynamic>(
-      future: f,
-      builder: (context, s) {
-        if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text("Couldn't load this. ${s.error}")));
-        if (!s.hasData) return const _Loading();
-        return build(s.data as T);
-      },
-    );
+/// Shows [build] with a content file once it is loaded (straight away if it already is).
+Widget contentOf<T>(String name, Widget Function(T data) build) => _Content<T>(name: name, build: build);
+
+class _Content<T> extends StatefulWidget {
+  final String name;
+  final Widget Function(T data) build;
+  const _Content({super.key, required this.name, required this.build});
+  @override
+  State<_Content<T>> createState() => _ContentState<T>();
+}
+
+class _ContentState<T> extends State<_Content<T>> {
+  Object? error;
+  @override
+  void initState() {
+    super.initState();
+    if (!_data.containsKey(widget.name)) {
+      loadContent(widget.name).then((_) {
+        if (mounted) setState(() {});
+      }, onError: (Object e) {
+        if (mounted) setState(() => error = e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text("Couldn't load this. $error")));
+    final d = _data[widget.name];
+    if (d == null) return const _Loading();
+    return widget.build(d as T);
+  }
+}
 
 Widget card(BuildContext c, {required Widget child, Key? key, EdgeInsets? padding}) => Container(
       key: key,
@@ -143,7 +170,7 @@ class _AthkarScreenState extends State<AthkarScreen> {
           ]),
         ),
         Expanded(
-          child: loadThen<Map<String, dynamic>>(loadContent('athkar'), (data) {
+          child: contentOf<Map<String, dynamic>>('athkar', (data) {
             final items = data[set] as List;
             final l = counted ? _left(items) : const <int>[];
             final done = l.where((n) => n == 0).length;
@@ -227,7 +254,7 @@ class _DuasScreenState extends State<DuasScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Duas', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: loadThen<Map<String, dynamic>>(loadContent('duas'), (d) {
+      body: contentOf<Map<String, dynamic>>('duas', (d) {
         final cats = (d['categories'] as List).cast<Map<String, dynamic>>();
         final all = [
           for (final c in cats)
@@ -377,7 +404,7 @@ class HadithScreen extends StatelessWidget {
     final pal = context.pal;
     return Scaffold(
       appBar: AppBar(title: const Text('Hadith', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: loadThen<Map<String, dynamic>>(loadContent('hadith-forty'), (forty) {
+      body: contentOf<Map<String, dynamic>>('hadith-forty', (forty) {
         final nawawi = (forty['nawawi']['hadiths'] as List).cast<Map<String, dynamic>>();
         final daily = nawawi[dayNumber(clock()) % nawawi.length];
         return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
@@ -400,7 +427,7 @@ class HadithScreen extends StatelessWidget {
           const SizedBox(height: 8),
           const Text('The six books and the Muwatta', style: TextStyle(fontWeight: FontWeight.w700)),
           const Text('Each chapter downloads when you open it, then stays on your phone.', style: TextStyle(fontSize: 12.5)),
-          loadThen<List<dynamic>>(loadContent('hadith-books'), (books) => Column(children: [
+          contentOf<List<dynamic>>('hadith-books', (books) => Column(children: [
                 for (final b in books.cast<Map<String, dynamic>>())
                   ListTile(
                     key: ValueKey('book-${b['id']}'),
