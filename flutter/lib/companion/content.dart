@@ -253,11 +253,12 @@ class _DuasScreenState extends State<DuasScreen> {
           ] else ...[
             card(context,
                 key: const ValueKey('names'),
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('The 99 Names of Allah', style: TextStyle(fontWeight: FontWeight.w700)),
-                  trailing: Text('أسماء الله الحسنى', style: arabicStyle(context, size: 20)),
+                child: InkWell(
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _NamesScreen(names: (d['names'] as List).cast<Map<String, dynamic>>()))),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('أسماء الله الحسنى', textDirection: TextDirection.rtl, style: arabicStyle(context, size: 22)),
+                    const Text('The 99 Names of Allah', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ]),
                 )),
             for (final c in cats)
               ListTile(
@@ -322,10 +323,14 @@ class _NamesScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('The 99 Names of Allah')),
         body: ListView.builder(
           itemCount: names.length,
-          itemBuilder: (c, i) => ListTile(
-            leading: Text('${i + 1}'),
-            title: Text(names[i]['en'] as String),
-            trailing: Text(names[i]['ar'] as String, key: ValueKey('name-$i'), style: arabicStyle(c, size: 22)),
+          itemBuilder: (c, i) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(children: [
+              SizedBox(width: 32, child: Text('${i + 1}')),
+              Expanded(child: Text(names[i]['en'] as String)),
+              const SizedBox(width: 8),
+              Flexible(child: Text(names[i]['ar'] as String, key: ValueKey('name-$i'), textDirection: TextDirection.rtl, style: arabicStyle(c, size: 22))),
+            ]),
           ),
         ),
       );

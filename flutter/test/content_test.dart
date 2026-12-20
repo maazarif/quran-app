@@ -64,6 +64,8 @@ void main() {
     expect(t.widget<Text>(find.byKey(const ValueKey('dhikr-ar-0'))).data, morning[0]['ar']);
     final i = morning.indexWhere((x) => x['count'] == 3);
     await t.scrollUntilVisible(find.byKey(ValueKey('count-$i')), 300, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(find.byKey(ValueKey('count-$i')));
+    await t.pumpAndSettle();
     for (var k = 0; k < 3; k++) {
       await t.tap(find.byKey(ValueKey('count-$i')));
       await t.pump();
