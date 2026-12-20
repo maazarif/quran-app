@@ -15,7 +15,11 @@ import '../theme.dart';
 
 final _cache = <String, Future<dynamic>>{};
 Future<dynamic> loadContent(String name) =>
-    _cache.putIfAbsent(name, () async => jsonDecode(await rootBundle.loadString('assets/data/companion/$name.json')));
+    _cache.putIfAbsent(name, () async => jsonDecode(await loadAssetText('assets/data/companion/$name.json')));
+
+/// A bundled text file, decoded here (rootBundle.loadString hands large files to a background isolate, which
+/// widget tests can't run).
+Future<String> loadAssetText(String path) async => utf8.decode((await rootBundle.load(path)).buffer.asUint8List());
 
 TextStyle arabicStyle(BuildContext c, {double size = 22}) =>
     TextStyle(fontFamily: Fonts.arabicUi, fontSize: size, height: 1.9, color: c.pal.ink);

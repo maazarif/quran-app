@@ -40,8 +40,9 @@ class QuranData {
   String get basmala => _ayat[1]![0];
 
   static Future<QuranData> load() async {
-    final uth = await rootBundle.loadString('assets/data/uthmani-hafs.json');
-    final map = await rootBundle.loadString('assets/data/madani-pages.json');
+    Future<String> text(String path) async => utf8.decode((await rootBundle.load(path)).buffer.asUint8List());
+    final uth = await text('assets/data/uthmani-hafs.json');
+    final map = await text('assets/data/madani-pages.json');
     return QuranData.parse(uth, map);
   }
 
