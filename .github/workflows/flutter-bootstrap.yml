@@ -1,0 +1,36 @@
+# One-off: creates the Flutter app's Android and iPhone project folders with `flutter create`, the page map and
+# the fonts in Flutter's format, and pushes them to the flutter-scaffold branch to be committed.
+name: Flutter bootstrap
+on:
+  push:
+    branches: [flutter-bootstrap]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: 3.38.5 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install fonttools brotli
+      - name: Create the platform folders
+        run: |
+          flutter create --org io.github.maazarif --project-name noor --platforms android,ios /tmp/noor
+          mkdir -p out/flutter && cp -r /tmp/noor/android /tmp/noor/ios out/flutter/
+          cp /tmp/noor/pubspec.yaml out/flutter/pubspec.created.yaml
+          flutter --version > out/flutter/FLUTTER_VERSION.txt
+      - name: Page map
+        run: |
+          mkdir -p /tmp/qm && cd /tmp/qm && npm init -y >/dev/null && npm install quran-meta@6.0.17 >/dev/null
+          mkdir -p $GITHUB_WORKSPACE/out/flutter/assets/data
+          cp $GITHUB_WORKSPACE/flutter/tool/make_page_map.mjs . && node make_page_map.mjs $GITHUB_WORKSPACE/out/flutter/assets/data/madani-pages.json
+      - name: Fonts
+        run: python3 flutter/tool/convert_fonts.py fonts out/flutter/assets/fonts
+      - name: Push to flutter-scaffold
+        run: |
+          cd out && git init -q -b flutter-scaffold && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Flutter scaffold" && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" flutter-scaffold
