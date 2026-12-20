@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- prayer times and qibla for where you are (stays on the phone) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="noor"
+        android:label="Noor"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

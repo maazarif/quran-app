@@ -10,12 +10,17 @@ dependencies:
   flutter:
     sdk: flutter
   shared_preferences: ^2.5.3
+  adhan: ^2.0.0+1
+  hijri: ^3.0.0
+  geolocator: ^14.0.0
+  flutter_compass: ^0.8.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   crypto: ^3.0.6
+  timezone: ^0.10.1
 
 flutter:
   uses-material-design: true

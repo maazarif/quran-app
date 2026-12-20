@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'prayer/prayer_screen.dart';
 import 'quran/quran_data.dart';
 import 'quran/reader_screen.dart';
 import 'theme.dart';
@@ -46,7 +47,7 @@ class _HomeShellState extends State<HomeShell> {
           return ReaderScreen(data: snap.data!);
         },
       ),
-      const _Message('Prayer times', 'Prayer times, qibla and notifications come in the next test build.'),
+      const PrayerScreen(),
       const _Message('Athkar & duas', 'Morning and evening athkar, Hisn al-Muslim and the 99 Names come in a later test build.'),
       const _Message('More', 'Hadith, giving and settings come in a later test build.'),
     ];
